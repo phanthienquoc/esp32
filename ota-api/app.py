@@ -1,6 +1,5 @@
 import hashlib
 import os
-import re
 import secrets
 from pathlib import Path
 from typing import Annotated
@@ -70,15 +69,15 @@ def startup():
                 created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
             )
         """)
+        conn.execute("""
+            CREATE UNIQUE INDEX IF NOT EXISTS ota_one_active_release_per_hardware
+            ON ota_releases (hardware) WHERE active = TRUE
+        """)
 
 
 class DeviceInput(BaseModel):
     device_id: str = Field(pattern=r"^[a-zA-Z0-9._-]{1,64}$")
     token: str = Field(min_length=32, max_length=256)
-    hardware: str = Field(min_length=1, max_length=100)
-
-
-class ReleaseInput(BaseModel):
     hardware: str = Field(min_length=1, max_length=100)
 
 
