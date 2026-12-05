@@ -3,7 +3,7 @@
 #include <WiFi.h>
 #include <WebServer.h>
 #include <DHT.h>
-#include <math.h>
+#include <math.h>\n\n#include "build_config.h"
 
 // =====================================================
 // HARDWARE CONFIGURATION
