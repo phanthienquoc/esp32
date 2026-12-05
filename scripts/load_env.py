@@ -39,6 +39,12 @@ def cpp_string(value):
 ssid = get_value("WIFI_SSID")
 password = get_value("WIFI_PASSWORD")
 ota_password = get_value("OTA_PASSWORD")
+manifest_url = get_value("OTA_MANIFEST_URL")
+device_id = get_value("OTA_DEVICE_ID", "esp32-env-monitor-01")
+device_token = get_value("OTA_DEVICE_TOKEN")
+root_ca = get_value("OTA_ROOT_CA")
+firmware_version = get_value("FIRMWARE_VERSION", "1.0.0")
+firmware_hardware = get_value("FIRMWARE_HARDWARE", "esp32-nodemcu32-v1.3")
 dht_pin = int(get_value("DHT_PIN", "4"))
 sensor_interval_ms = int(get_value("SENSOR_INTERVAL_MS", "2500"))
 wifi_retry_interval_ms = int(get_value("WIFI_RETRY_INTERVAL_MS", "10000"))
@@ -60,6 +66,12 @@ lines = [
     f"#define APP_WIFI_SSID {cpp_string(ssid)}",
     f"#define APP_WIFI_PASSWORD {cpp_string(password)}",
     f"#define APP_OTA_PASSWORD {cpp_string(ota_password)}",
+    f"#define APP_OTA_MANIFEST_URL {cpp_string(manifest_url)}",
+    f"#define APP_OTA_DEVICE_ID {cpp_string(device_id)}",
+    f"#define APP_OTA_DEVICE_TOKEN {cpp_string(device_token)}",
+    f"#define APP_OTA_ROOT_CA {cpp_string(root_ca)}",
+    f"#define APP_FIRMWARE_VERSION {cpp_string(firmware_version)}",
+    f"#define APP_FIRMWARE_HARDWARE {cpp_string(firmware_hardware)}",
     f"#define APP_DHT_PIN {dht_pin}",
     f"#define APP_SENSOR_INTERVAL_MS {sensor_interval_ms}UL",
     f"#define APP_WIFI_RETRY_INTERVAL_MS {wifi_retry_interval_ms}UL",
@@ -67,13 +79,14 @@ lines = [
 ]
 output_file.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
-if not ota_password:
-    raise ValueError("OTA_PASSWORD must be set in .env before building firmware")
+if env.get("PIOENV", "").endswith("-ota") and not ota_password:
+    raise ValueError("OTA_PASSWORD must be set in .env before LAN OTA builds")
 
 if not ssid or not password:
     print("[CONFIG] Wi-Fi credentials are empty. Copy .env.example to .env and set them.")
 else:
     print("[CONFIG] Local Wi-Fi credentials loaded. Secrets are not printed.")
+print("[CONFIG] HTTPS Pull OTA: {}".format("enabled" if manifest_url and device_token and root_ca else "not configured"))
 print(
     "[CONFIG] DHT_PIN={}, SENSOR_INTERVAL_MS={}, WIFI_RETRY_INTERVAL_MS={}, HTTP_PORT={}".format(
         dht_pin, sensor_interval_ms, wifi_retry_interval_ms, http_port
