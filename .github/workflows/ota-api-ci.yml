@@ -1,0 +1,56 @@
+name: ota-api-ci
+
+on:
+  pull_request:
+    paths:
+      - "ota-api/**"
+      - ".github/workflows/ota-api-ci.yml"
+  push:
+    branches: ["**"]
+    paths:
+      - "ota-api/**"
+      - ".github/workflows/ota-api-ci.yml"
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ota-api
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Compile Python
+        run: python -m compileall -q app.py
+      - name: Validate Docker build
+        run: docker build -t esp32-ota-api:test .
+
+  publish:
+    if: github.event_name == 'push'
+    needs: validate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: ./ota-api
+          push: true
+          tags: ghcr.io/phanthienquoc/esp32-ota-api:${{ github.sha }}
