@@ -5,29 +5,31 @@
 #include <DHT.h>
 #include <math.h>
 
+#include "build_config.h"
+
 // =====================================================
 // HARDWARE CONFIGURATION
 // =====================================================
 
-#define DHT_PIN 4
+#define DHT_PIN APP_DHT_PIN
 #define DHT_TYPE DHT11
 
-#define SENSOR_INTERVAL_MS 2500
-#define WIFI_RETRY_INTERVAL_MS 10000
+#define SENSOR_INTERVAL_MS APP_SENSOR_INTERVAL_MS
+#define WIFI_RETRY_INTERVAL_MS APP_WIFI_RETRY_INTERVAL_MS
 
 // =====================================================
 // WIFI CONFIGURATION
 // =====================================================
 
-const char *WIFI_SSID = "";
-const char *WIFI_PASSWORD = "";
+const char *WIFI_SSID = APP_WIFI_SSID;
+const char *WIFI_PASSWORD = APP_WIFI_PASSWORD;
 
 // =====================================================
 // APPLICATION
 // =====================================================
 
 DHT dht(DHT_PIN, DHT_TYPE);
-WebServer server(80);
+WebServer server(APP_HTTP_PORT);
 
 struct SensorData
 {
