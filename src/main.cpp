@@ -3,7 +3,9 @@
 #include <WiFi.h>
 #include <WebServer.h>
 #include <DHT.h>
-#include <math.h>\n\n#include "build_config.h"
+#include <math.h>
+
+#include "build_config.h"
 
 // =====================================================
 // HARDWARE CONFIGURATION
@@ -27,7 +29,7 @@ const char *WIFI_PASSWORD = APP_WIFI_PASSWORD;
 // =====================================================
 
 DHT dht(DHT_PIN, DHT_TYPE);
-WebServer server(80);
+WebServer server(APP_HTTP_PORT);
 
 struct SensorData
 {
