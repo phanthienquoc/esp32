@@ -1,0 +1,156 @@
+#include "https_ota.h"
+
+#include <Arduino.h>
+#include <WiFi.h>
+#include <WiFiClientSecure.h>
+#include <HTTPClient.h>
+#include <ArduinoJson.h>
+#include <Update.h>
+#include <mbedtls/sha256.h>
+#include "build_config.h"
+
+namespace {
+constexpr unsigned long OTA_CHECK_INTERVAL_MS = 15UL * 60UL * 1000UL;
+constexpr size_t OTA_BUFFER_SIZE = 1024;
+unsigned long lastCheckAt = 0;
+bool checkStarted = false;
+
+bool isHttpsUrl(const String &url) { return url.startsWith("https://"); }
+
+bool downloadAndInstall(const String &url, const String &expectedHash, size_t expectedSize) {
+    if (!isHttpsUrl(url) || expectedHash.length() != 64 || expectedSize == 0) {
+        Serial.println("[HTTPS OTA] Invalid firmware URL/hash/size");
+        return false;
+    }
+
+    WiFiClientSecure client;
+    client.setCACert(APP_OTA_ROOT_CA);
+    HTTPClient http;
+    http.setTimeout(20000);
+    if (!http.begin(client, url)) return false;
+    http.addHeader("Authorization", String("Bearer ") + APP_OTA_DEVICE_TOKEN);
+    const int status = http.GET();
+    if (status != HTTP_CODE_OK) {
+        Serial.printf("[HTTPS OTA] Firmware HTTP status: %d\\n", status);
+        http.end();
+        return false;
+    }
+
+    const int contentLength = http.getSize();
+    if (contentLength <= 0 || static_cast<size_t>(contentLength) != expectedSize ||
+        !Update.begin(expectedSize, U_FLASH)) {
+        Serial.println("[HTTPS OTA] Size mismatch or Update.begin failed");
+        http.end();
+        return false;
+    }
+
+    mbedtls_sha256_context sha;
+    mbedtls_sha256_init(&sha);
+    mbedtls_sha256_starts(&sha, 0);
+    WiFiClient *stream = http.getStreamPtr();
+    uint8_t buffer[OTA_BUFFER_SIZE];
+    size_t written = 0;
+    bool ok = true;
+    unsigned long lastDataAt = millis();
+
+    while (http.connected() && written < expectedSize) {
+        const size_t available = stream->available();
+        if (available) {
+            const size_t remaining = expectedSize - written;
+            const size_t count = stream->readBytes(buffer, min(available, min(sizeof(buffer), remaining)));
+            if (count == 0) continue;
+            mbedtls_sha256_update(&sha, buffer, count);
+            if (Update.write(buffer, count) != count) { ok = false; break; }
+            written += count;
+            lastDataAt = millis();
+        } else {
+            if (millis() - lastDataAt > 20000) { ok = false; break; }
+            delay(2);
+        }
+    }
+
+    uint8_t digest[32];
+    char actualHash[65];
+    mbedtls_sha256_finish(&sha, digest);
+    mbedtls_sha256_free(&sha);
+    for (size_t i = 0; i < sizeof(digest); ++i) sprintf(actualHash + i * 2, "%02x", digest[i]);
+    actualHash[64] = '\\0';
+
+    if (!ok || written != expectedSize || !expectedHash.equalsIgnoreCase(actualHash)) {
+        Serial.println("[HTTPS OTA] Download/hash verification failed; aborting");
+        Update.abort();
+        http.end();
+        return false;
+    }
+
+    if (!Update.end(true) || !Update.isFinished()) {
+        Serial.printf("[HTTPS OTA] Flash finalization failed: %s\\n", Update.errorString());
+        http.end();
+        return false;
+    }
+    http.end();
+    Serial.println("[HTTPS OTA] Firmware verified and staged; restarting");
+    delay(500);
+    ESP.restart();
+    return true;
+}
+
+void checkForUpdate() {
+    if (!APP_OTA_MANIFEST_URL[0] || !APP_OTA_DEVICE_TOKEN[0] || !APP_OTA_ROOT_CA[0]) {
+        return; // Fail closed: no insecure TLS fallback.
+    }
+    if (!isHttpsUrl(APP_OTA_MANIFEST_URL)) {
+        Serial.println("[HTTPS OTA] Manifest URL must use HTTPS");
+        return;
+    }
+
+    WiFiClientSecure client;
+    client.setCACert(APP_OTA_ROOT_CA);
+    HTTPClient http;
+    http.setTimeout(15000);
+    String manifestUrl = String(APP_OTA_MANIFEST_URL);
+    manifestUrl += manifestUrl.indexOf('?') >= 0 ? "&device_id=" : "?device_id=";
+    manifestUrl += APP_OTA_DEVICE_ID;
+    if (!http.begin(client, manifestUrl)) return;
+    http.addHeader("Authorization", String("Bearer ") + APP_OTA_DEVICE_TOKEN);
+    const int status = http.GET();
+    if (status != HTTP_CODE_OK) {
+        Serial.printf("[HTTPS OTA] Manifest HTTP status: %d\\n", status);
+        http.end();
+        return;
+    }
+
+    JsonDocument doc;
+    const DeserializationError error = deserializeJson(doc, http.getString());
+    http.end();
+    if (error) { Serial.println("[HTTPS OTA] Invalid manifest JSON"); return; }
+
+    const String version = doc["version"] | "";
+    const String hardware = doc["hardware"] | "";
+    const String firmwareUrl = doc["firmware_url"] | "";
+    const String sha256 = doc["sha256"] | "";
+    const size_t size = doc["size"] | 0;
+    if (version.isEmpty() || version == APP_FIRMWARE_VERSION) return;
+    if (hardware != APP_FIRMWARE_HARDWARE) {
+        Serial.println("[HTTPS OTA] Hardware mismatch; update rejected");
+        return;
+    }
+    Serial.printf("[HTTPS OTA] Update available: %s\\n", version.c_str());
+    downloadAndInstall(firmwareUrl, sha256, size);
+}
+}
+
+void httpsOtaBegin() {
+    checkStarted = false;
+    lastCheckAt = millis() - OTA_CHECK_INTERVAL_MS;
+}
+
+void httpsOtaLoop() {
+    if (WiFi.status() != WL_CONNECTED) return;
+    const unsigned long now = millis();
+    if (!checkStarted || now - lastCheckAt >= OTA_CHECK_INTERVAL_MS) {
+        checkStarted = true;
+        lastCheckAt = now;
+        checkForUpdate();
+    }
+}
