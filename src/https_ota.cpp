@@ -57,7 +57,8 @@ bool downloadAndInstall(const String &url, const String &expectedHash, size_t ex
         const size_t available = stream->available();
         if (available) {
             const size_t remaining = expectedSize - written;
-            const size_t count = stream->readBytes(buffer, min(available, min(sizeof(buffer), remaining)));
+            const size_t chunkSize = min(static_cast<size_t>(available), min(sizeof(buffer), remaining));
+            const size_t count = stream->readBytes(buffer, chunkSize);
             if (count == 0) continue;
             mbedtls_sha256_update(&sha, buffer, count);
             if (Update.write(buffer, count) != count) { ok = false; break; }
