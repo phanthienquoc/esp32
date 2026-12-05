@@ -541,9 +541,9 @@ void runBatteryDeepSleepCycle()
     // No telemetry endpoint exists in this repository yet. Keep Wi-Fi off
     // except for the optional, infrequent HTTPS OTA manifest check.
     const bool otaConfigured =
-        APP_OTA_MANIFEST_URL[0] != '\\0' &&
-        APP_OTA_DEVICE_TOKEN[0] != '\\0' &&
-        APP_OTA_ROOT_CA[0] != '\\0';
+        APP_OTA_MANIFEST_URL[0] != '\0' &&
+        APP_OTA_DEVICE_TOKEN[0] != '\0' &&
+        APP_OTA_ROOT_CA[0] != '\0';
 
     if (otaConfigured &&
         (deepSleepWakeCount % APP_OTA_CHECK_EVERY_N_WAKES) == 0)
