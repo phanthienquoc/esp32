@@ -115,7 +115,7 @@ def register_device(
 
 @app.post("/api/v1/admin/releases", status_code=201)
 async def publish_release(
-    version: Annotated[str, Query(pattern=r"^v?[0-9]+\\.[0-9]+\\.[0-9]+$")],
+    version: Annotated[str, Query(pattern=r"^v?[0-9]+\.[0-9]+\.[0-9]+$")],
     hardware: Annotated[str, Query(min_length=1, max_length=100)],
     firmware: UploadFile = File(...),
     activate: Annotated[bool, Query()] = False,
