@@ -6,7 +6,7 @@ on:
       - "ota-api/**"
       - ".github/workflows/ota-api-ci.yml"
   push:
-    branches: [master]
+    branches: ["**"]
     paths:
       - "ota-api/**"
       - ".github/workflows/ota-api-ci.yml"
