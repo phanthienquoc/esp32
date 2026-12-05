@@ -6,16 +6,121 @@
 #include <HTTPClient.h>
 #include <ArduinoJson.h>
 #include <Update.h>
+#include <mbedtls/version.h>
+#if MBEDTLS_VERSION_MAJOR >= 4
+#include <psa/crypto.h>
+#else
 #include <mbedtls/sha256.h>
+#endif
 #include "build_config.h"
 
 namespace {
 constexpr unsigned long OTA_CHECK_INTERVAL_MS = 15UL * 60UL * 1000UL;
 constexpr size_t OTA_BUFFER_SIZE = 1024;
+constexpr size_t OTA_SHA256_SIZE = 32;
 unsigned long lastCheckAt = 0;
 bool checkStarted = false;
 
 bool isHttpsUrl(const String &url) { return url.startsWith("https://"); }
+
+// Mbed TLS 4.x moved cryptographic primitives to PSA Crypto. Keep the legacy
+// wrapper for older ESP32 Arduino SDKs so the OTA client works on both.
+class Sha256Stream {
+public:
+    bool begin() {
+#if MBEDTLS_VERSION_MAJOR >= 4
+        const psa_status_t initStatus = psa_crypto_init();
+        if (initStatus != PSA_SUCCESS) {
+            Serial.printf("[HTTPS OTA] PSA initialization failed: %d\n", static_cast<int>(initStatus));
+            return false;
+        }
+
+        const psa_status_t setupStatus = psa_hash_setup(&operation_, PSA_ALG_SHA_256);
+        if (setupStatus != PSA_SUCCESS) {
+            Serial.printf("[HTTPS OTA] PSA SHA-256 setup failed: %d\n", static_cast<int>(setupStatus));
+            return false;
+        }
+        active_ = true;
+        return true;
+#else
+        mbedtls_sha256_init(&context_);
+        const int status = mbedtls_sha256_starts(&context_, 0);
+        if (status != 0) {
+            mbedtls_sha256_free(&context_);
+            Serial.printf("[HTTPS OTA] Mbed TLS SHA-256 setup failed: %d\n", status);
+            return false;
+        }
+        active_ = true;
+        return true;
+#endif
+    }
+
+    bool update(const uint8_t *data, size_t length) {
+        if (!active_) return false;
+#if MBEDTLS_VERSION_MAJOR >= 4
+        const psa_status_t status = psa_hash_update(&operation_, data, length);
+        if (status != PSA_SUCCESS) {
+            Serial.printf("[HTTPS OTA] PSA SHA-256 update failed: %d\n", static_cast<int>(status));
+            abort();
+            return false;
+        }
+        return true;
+#else
+        const int status = mbedtls_sha256_update(&context_, data, length);
+        if (status != 0) {
+            Serial.printf("[HTTPS OTA] Mbed TLS SHA-256 update failed: %d\n", status);
+            abort();
+            return false;
+        }
+        return true;
+#endif
+    }
+
+    bool finish(uint8_t *digest, size_t digestCapacity) {
+        if (!active_) return false;
+#if MBEDTLS_VERSION_MAJOR >= 4
+        size_t digestLength = 0;
+        const psa_status_t status = psa_hash_finish(&operation_, digest, digestCapacity, &digestLength);
+        if (status != PSA_SUCCESS) {
+            Serial.printf("[HTTPS OTA] PSA SHA-256 finish failed: %d\n", static_cast<int>(status));
+            psa_hash_abort(&operation_);
+            active_ = false;
+            return false;
+        }
+        active_ = false;
+        return digestLength == OTA_SHA256_SIZE;
+#else
+        const int status = mbedtls_sha256_finish(&context_, digest);
+        mbedtls_sha256_free(&context_);
+        active_ = false;
+        if (status != 0) {
+            Serial.printf("[HTTPS OTA] Mbed TLS SHA-256 finish failed: %d\n", status);
+            return false;
+        }
+        return digestCapacity >= OTA_SHA256_SIZE;
+#endif
+    }
+
+    void abort() {
+        if (!active_) return;
+#if MBEDTLS_VERSION_MAJOR >= 4
+        psa_hash_abort(&operation_);
+#else
+        mbedtls_sha256_free(&context_);
+#endif
+        active_ = false;
+    }
+
+    ~Sha256Stream() { abort(); }
+
+private:
+    bool active_ = false;
+#if MBEDTLS_VERSION_MAJOR >= 4
+    psa_hash_operation_t operation_ = PSA_HASH_OPERATION_INIT;
+#else
+    mbedtls_sha256_context context_;
+#endif
+};
 
 bool isNewerVersion(const String &candidate, const String &current) {
     unsigned long candidateParts[3] = {0, 0, 0};
@@ -72,9 +177,13 @@ bool downloadAndInstall(const String &url, const String &expectedHash, size_t ex
         return false;
     }
 
-    mbedtls_sha256_context sha;
-    mbedtls_sha256_init(&sha);
-    mbedtls_sha256_starts(&sha, 0);
+    Sha256Stream sha;
+    if (!sha.begin()) {
+        Update.abort();
+        http.end();
+        return false;
+    }
+
     WiFiClient *stream = http.getStreamPtr();
     uint8_t buffer[OTA_BUFFER_SIZE];
     size_t written = 0;
@@ -88,8 +197,10 @@ bool downloadAndInstall(const String &url, const String &expectedHash, size_t ex
             const size_t chunkSize = min(static_cast<size_t>(available), min(sizeof(buffer), remaining));
             const size_t count = stream->readBytes(buffer, chunkSize);
             if (count == 0) continue;
-            mbedtls_sha256_update(&sha, buffer, count);
-            if (Update.write(buffer, count) != count) { ok = false; break; }
+            if (!sha.update(buffer, count) || Update.write(buffer, count) != count) {
+                ok = false;
+                break;
+            }
             written += count;
             lastDataAt = millis();
         } else {
@@ -98,14 +209,19 @@ bool downloadAndInstall(const String &url, const String &expectedHash, size_t ex
         }
     }
 
-    uint8_t digest[32];
-    char actualHash[65];
-    mbedtls_sha256_finish(&sha, digest);
-    mbedtls_sha256_free(&sha);
-    for (size_t i = 0; i < sizeof(digest); ++i) sprintf(actualHash + i * 2, "%02x", digest[i]);
-    actualHash[64] = '\0';
+    uint8_t digest[OTA_SHA256_SIZE];
+    char actualHash[65] = {};
+    const bool hashFinished = ok && written == expectedSize && sha.finish(digest, sizeof(digest));
+    if (hashFinished) {
+        for (size_t i = 0; i < sizeof(digest); ++i) {
+            sprintf(actualHash + i * 2, "%02x", digest[i]);
+        }
+        actualHash[64] = '\0';
+    } else {
+        sha.abort();
+    }
 
-    if (!ok || written != expectedSize || !expectedHash.equalsIgnoreCase(actualHash)) {
+    if (!ok || written != expectedSize || !hashFinished || !expectedHash.equalsIgnoreCase(actualHash)) {
         Serial.println("[HTTPS OTA] Download/hash verification failed; aborting");
         Update.abort();
         http.end();
