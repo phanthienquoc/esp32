@@ -17,6 +17,34 @@ bool checkStarted = false;
 
 bool isHttpsUrl(const String &url) { return url.startsWith("https://"); }
 
+bool isNewerVersion(const String &candidate, const String &current) {
+    unsigned long candidateParts[3] = {0, 0, 0};
+    unsigned long currentParts[3] = {0, 0, 0};
+    String left = candidate;
+    String right = current;
+    for (int i = 0; i < 3; ++i) {
+        const int leftDot = left.indexOf('.');
+        const int rightDot = right.indexOf('.');
+        String leftPart = i == 2 ? left : left.substring(0, leftDot);
+        String rightPart = i == 2 ? right : right.substring(0, rightDot);
+        if (leftPart.isEmpty() || rightPart.isEmpty()) return false;
+        for (size_t j = 0; j < leftPart.length(); ++j) if (!isDigit(leftPart[j])) return false;
+        for (size_t j = 0; j < rightPart.length(); ++j) if (!isDigit(rightPart[j])) return false;
+        candidateParts[i] = strtoul(leftPart.c_str(), nullptr, 10);
+        currentParts[i] = strtoul(rightPart.c_str(), nullptr, 10);
+        if (i < 2) {
+            if (leftDot < 0 || rightDot < 0) return false;
+            left = left.substring(leftDot + 1);
+            right = right.substring(rightDot + 1);
+        }
+    }
+    for (int i = 0; i < 3; ++i) {
+        if (candidateParts[i] > currentParts[i]) return true;
+        if (candidateParts[i] < currentParts[i]) return false;
+    }
+    return false;
+}
+
 bool downloadAndInstall(const String &url, const String &expectedHash, size_t expectedSize) {
     if (!isHttpsUrl(url) || expectedHash.length() != 64 || expectedSize == 0) {
         Serial.println("[HTTPS OTA] Invalid firmware URL/hash/size");
@@ -131,7 +159,7 @@ void checkForUpdate() {
     const String firmwareUrl = doc["firmware_url"] | "";
     const String sha256 = doc["sha256"] | "";
     const size_t size = doc["size"] | 0;
-    if (version.isEmpty() || version == APP_FIRMWARE_VERSION) return;
+    if (version.isEmpty() || !isNewerVersion(version, APP_FIRMWARE_VERSION)) return;
     if (hardware != APP_FIRMWARE_HARDWARE) {
         Serial.println("[HTTPS OTA] Hardware mismatch; update rejected");
         return;
