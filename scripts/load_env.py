@@ -13,15 +13,12 @@ def parse_env_file(path):
     values = {}
     if not path.exists():
         return values
-
     for raw_line in path.read_text(encoding="utf-8-sig").splitlines():
         line = raw_line.strip()
         if not line or line.startswith("#") or "=" not in line:
             continue
-
         key, value = line.split("=", 1)
         values[key.strip()] = value.strip().strip('"').strip("'")
-
     return values
 
 
@@ -34,6 +31,15 @@ def get_value(name, default=""):
 
 def cpp_string(value):
     return json.dumps(value, ensure_ascii=True)
+
+
+def get_bool(name, default="0"):
+    value = get_value(name, default).strip().lower()
+    if value in ("1", "true", "yes", "on"):
+        return 1
+    if value in ("0", "false", "no", "off"):
+        return 0
+    raise ValueError("{} must be one of 1/0, true/false, yes/no, on/off".format(name))
 
 
 ssid = get_value("WIFI_SSID")
@@ -49,6 +55,7 @@ dht_pin = int(get_value("DHT_PIN", "4"))
 sensor_interval_ms = int(get_value("SENSOR_INTERVAL_MS", "2500"))
 wifi_retry_interval_ms = int(get_value("WIFI_RETRY_INTERVAL_MS", "10000"))
 http_port = int(get_value("HTTP_PORT", "80"))
+dashboard_force_on = get_bool("DASHBOARD_FORCE_ON", "0")
 
 if not 0 <= dht_pin <= 39:
     raise ValueError("DHT_PIN must be between 0 and 39")
@@ -76,23 +83,21 @@ lines = [
     f"#define APP_SENSOR_INTERVAL_MS {sensor_interval_ms}UL",
     f"#define APP_WIFI_RETRY_INTERVAL_MS {wifi_retry_interval_ms}UL",
     f"#define APP_HTTP_PORT {http_port}",
+    f"#define APP_DASHBOARD_FORCE_ON {dashboard_force_on}",
 ]
 output_file.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 if env.get("PIOENV", "").endswith("-ota") and not ota_password:
     raise ValueError("OTA_PASSWORD must be set in .env before LAN OTA builds")
-
 if not ssid or not password:
     print("[CONFIG] Wi-Fi credentials are empty. Copy .env.example to .env and set them.")
 else:
     print("[CONFIG] Local Wi-Fi credentials loaded. Secrets are not printed.")
 print("[CONFIG] HTTPS Pull OTA: {}".format("enabled" if manifest_url and device_token and root_ca else "not configured"))
-print(
-    "[CONFIG] DHT_PIN={}, SENSOR_INTERVAL_MS={}, WIFI_RETRY_INTERVAL_MS={}, HTTP_PORT={}".format(
-        dht_pin, sensor_interval_ms, wifi_retry_interval_ms, http_port
-    )
-)
+print("[CONFIG] Dashboard force-on: {}".format("enabled" if dashboard_force_on else "disabled"))
+print("[CONFIG] DHT_PIN={}, SENSOR_INTERVAL_MS={}, WIFI_RETRY_INTERVAL_MS={}, HTTP_PORT={}".format(
+    dht_pin, sensor_interval_ms, wifi_retry_interval_ms, http_port
+))
 
-# Keep the OTA upload password sourced from the ignored local .env file.
 if env.get("PIOENV", "").endswith("-ota"):
     env.Replace(UPLOAD_FLAGS=["--auth=" + ota_password])
