@@ -1,6 +1,7 @@
 
 #include <Arduino.h>
 #include <WiFi.h>
+#include <ArduinoOTA.h>
 #include <WebServer.h>
 #include <DHT.h>
 #include <math.h>
@@ -47,6 +48,7 @@ SensorData sensorData;
 
 unsigned long lastSensorRead = 0;
 unsigned long lastWifiRetry = 0;
+bool otaInitialized = false;
 
 // =====================================================
 // HTML DASHBOARD
@@ -466,6 +468,47 @@ void maintainWiFi()
     WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
 }
 
+
+// =====================================================
+// OTA SERVICE
+// =====================================================
+
+void beginOTA()
+{
+    if (otaInitialized || WiFi.status() != WL_CONNECTED)
+    {
+        return;
+    }
+
+    ArduinoOTA.setHostname("esp32-env-monitor");
+    ArduinoOTA.setPassword(APP_OTA_PASSWORD);
+
+    ArduinoOTA.onStart([]()
+    {
+        Serial.println("[OTA] Firmware update started");
+    });
+
+    ArduinoOTA.onEnd([]()
+    {
+        Serial.println("\n[OTA] Firmware update completed");
+    });
+
+    ArduinoOTA.onProgress([](unsigned int progress, unsigned int total)
+    {
+        Serial.printf("[OTA] Progress: %u%%\r", (progress * 100U) / total);
+    });
+
+    ArduinoOTA.onError([](ota_error_t error)
+    {
+        Serial.printf("[OTA] Error: %u\n", error);
+    });
+
+    ArduinoOTA.begin();
+    otaInitialized = true;
+
+    Serial.println("[OTA] Ready: esp32-env-monitor.local");
+}
+
 // =====================================================
 // SETUP
 // =====================================================
@@ -489,6 +532,9 @@ void setup()
 
     // Connect WiFi
     connectWiFi();
+
+    // Initialize OTA after Wi-Fi connection
+    beginOTA();
 
     // Initialize HTTP routes
     server.on("/", HTTP_GET, handleRoot);
@@ -533,8 +579,14 @@ void loop()
         readSensor();
     }
 
-    // Maintain WiFi
+    // Maintain WiFi and initialize OTA after reconnection
     maintainWiFi();
+    beginOTA();
+
+    if (otaInitialized)
+    {
+        ArduinoOTA.handle();
+    }
 
     delay(2);
 }
