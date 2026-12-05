@@ -255,7 +255,7 @@ void setup()
 
     Serial.println("[DHT11] Initialized");
 
-#if APP_POWER_MODE_DEEP_SLEEP
+#if APP_POWER_MODE_DEEP_SLEEP && !APP_DASHBOARD_FORCE_ON
     runBatteryDeepSleepCycle();
     return; // Deep-sleep start does not return.
 #endif
