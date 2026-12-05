@@ -201,7 +201,7 @@ def manifest(
     return {
         "version": version,
         "hardware": target,
-        "firmware_url": f"{PUBLIC_BASE_URL}/api/v1/firmware/releases/{version}/firmware.bin",
+        "firmware_url": f"{PUBLIC_BASE_URL}/api/v1/firmware/releases/{version}/firmware.bin?device_id={device_id}",
         "size": size,
         "sha256": sha.strip(),
     }
