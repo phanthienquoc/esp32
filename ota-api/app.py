@@ -131,8 +131,8 @@ async def publish_release(
         with temporary.open("wb") as output:
             while chunk := await firmware.read(1024 * 64):
                 size += len(chunk)
-                if size > 4 * 1024 * 1024:
-                    raise HTTPException(status_code=413, detail="Firmware exceeds 4 MiB limit")
+                if size > 1250000:
+                    raise HTTPException(status_code=413, detail="Firmware exceeds the 1,250,000-byte OTA app-slot safety limit")
                 digest.update(chunk)
                 output.write(chunk)
         if size == 0:
