@@ -2,6 +2,7 @@
 #include <Arduino.h>
 #include <WiFi.h>
 #include <ArduinoOTA.h>
+#include "https_ota.h"
 #include <WebServer.h>
 #include <DHT.h>
 #include <math.h>
@@ -535,6 +536,7 @@ void setup()
 
     // Initialize OTA after Wi-Fi connection
     beginOTA();
+    httpsOtaBegin();
 
     // Initialize HTTP routes
     server.on("/", HTTP_GET, handleRoot);
@@ -582,6 +584,7 @@ void loop()
     // Maintain WiFi and initialize OTA after reconnection
     maintainWiFi();
     beginOTA();
+    httpsOtaLoop();
 
     if (otaInitialized)
     {
