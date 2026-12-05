@@ -31,7 +31,7 @@ bool downloadAndInstall(const String &url, const String &expectedHash, size_t ex
     http.addHeader("Authorization", String("Bearer ") + APP_OTA_DEVICE_TOKEN);
     const int status = http.GET();
     if (status != HTTP_CODE_OK) {
-        Serial.printf("[HTTPS OTA] Firmware HTTP status: %d\\n", status);
+        Serial.printf("[HTTPS OTA] Firmware HTTP status: %d\n", status);
         http.end();
         return false;
     }
@@ -74,7 +74,7 @@ bool downloadAndInstall(const String &url, const String &expectedHash, size_t ex
     mbedtls_sha256_finish(&sha, digest);
     mbedtls_sha256_free(&sha);
     for (size_t i = 0; i < sizeof(digest); ++i) sprintf(actualHash + i * 2, "%02x", digest[i]);
-    actualHash[64] = '\\0';
+    actualHash[64] = '\0';
 
     if (!ok || written != expectedSize || !expectedHash.equalsIgnoreCase(actualHash)) {
         Serial.println("[HTTPS OTA] Download/hash verification failed; aborting");
@@ -84,7 +84,7 @@ bool downloadAndInstall(const String &url, const String &expectedHash, size_t ex
     }
 
     if (!Update.end(true) || !Update.isFinished()) {
-        Serial.printf("[HTTPS OTA] Flash finalization failed: %s\\n", Update.errorString());
+        Serial.printf("[HTTPS OTA] Flash finalization failed: %s\n", Update.errorString());
         http.end();
         return false;
     }
@@ -115,7 +115,7 @@ void checkForUpdate() {
     http.addHeader("Authorization", String("Bearer ") + APP_OTA_DEVICE_TOKEN);
     const int status = http.GET();
     if (status != HTTP_CODE_OK) {
-        Serial.printf("[HTTPS OTA] Manifest HTTP status: %d\\n", status);
+        Serial.printf("[HTTPS OTA] Manifest HTTP status: %d\n", status);
         http.end();
         return;
     }
@@ -135,7 +135,7 @@ void checkForUpdate() {
         Serial.println("[HTTPS OTA] Hardware mismatch; update rejected");
         return;
     }
-    Serial.printf("[HTTPS OTA] Update available: %s\\n", version.c_str());
+    Serial.printf("[HTTPS OTA] Update available: %s\n", version.c_str());
     downloadAndInstall(firmwareUrl, sha256, size);
 }
 }
