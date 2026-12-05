@@ -1,6 +1,10 @@
 #pragma once
 
-// Safe defaults used until PlatformIO generates this file from .env.
+// PlatformIO generates local_config.h from the ignored .env file before each build.
+#if __has_include("local_config.h")
+#include "local_config.h"
+#endif
+
 #ifndef APP_WIFI_SSID
 #define APP_WIFI_SSID ""
 #endif
