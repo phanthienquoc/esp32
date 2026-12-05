@@ -8,4 +8,4 @@
 .env
 .env.*
 !.env.example
-include/build_config.h
+include/local_config.h
