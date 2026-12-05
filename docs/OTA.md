@@ -50,7 +50,7 @@ The default ESP32 partition table must provide OTA app slots; this project sets
 
 The device periodically polls a firmware manifest over outbound HTTPS, so it works behind NAT/CGNAT without port forwarding. Configure these values in the ignored local `.env` file:
 
-- `OTA_MANIFEST_URL`: HTTPS endpoint returning a JSON manifest.
+- `OTA_MANIFEST_URL`: `https://ota.mrcute.space/api/v1/firmware/manifest` (HTTPS endpoint returning the JSON manifest).
 - `OTA_DEVICE_ID` and `OTA_DEVICE_TOKEN`: unique device identity and bearer token.
 - `OTA_ROOT_CA`: PEM CA certificate, on one line with literal `\\n` separators.
 - `FIRMWARE_VERSION` and `FIRMWARE_HARDWARE`: current firmware identity.
@@ -61,7 +61,7 @@ Manifest contract:
 {
   "version": "1.0.1",
   "hardware": "esp32-nodemcu32-v1.3",
-  "firmware_url": "https://firmware.example.com/releases/1.0.1/firmware.bin",
+  "firmware_url": "https://ota.mrcute.space/api/v1/firmware/releases/1.0.1/firmware.bin?device_id=esp32-env-monitor-01",
   "size": 812544,
   "sha256": "64-character-lowercase-hex-sha256"
 }
