@@ -28,3 +28,7 @@
 #ifndef APP_HTTP_PORT
 #define APP_HTTP_PORT 80
 #endif
+
+#ifndef APP_OTA_PASSWORD
+#define APP_OTA_PASSWORD ""
+#endif
