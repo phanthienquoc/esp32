@@ -32,3 +32,22 @@
 #ifndef APP_OTA_PASSWORD
 #define APP_OTA_PASSWORD ""
 #endif
+
+#ifndef APP_OTA_MANIFEST_URL
+#define APP_OTA_MANIFEST_URL ""
+#endif
+#ifndef APP_OTA_DEVICE_ID
+#define APP_OTA_DEVICE_ID "esp32-env-monitor-01"
+#endif
+#ifndef APP_OTA_DEVICE_TOKEN
+#define APP_OTA_DEVICE_TOKEN ""
+#endif
+#ifndef APP_OTA_ROOT_CA
+#define APP_OTA_ROOT_CA ""
+#endif
+#ifndef APP_FIRMWARE_VERSION
+#define APP_FIRMWARE_VERSION "1.0.0"
+#endif
+#ifndef APP_FIRMWARE_HARDWARE
+#define APP_FIRMWARE_HARDWARE "esp32-nodemcu32-v1.3"
+#endif
