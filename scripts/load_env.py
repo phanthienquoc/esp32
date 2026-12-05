@@ -6,7 +6,7 @@ from pathlib import Path
 
 project_dir = Path(env.subst("$PROJECT_DIR"))
 env_file = project_dir / ".env"
-output_file = project_dir / "include" / "build_config.h"
+output_file = project_dir / "include" / "local_config.h"
 
 
 def parse_env_file(path):
