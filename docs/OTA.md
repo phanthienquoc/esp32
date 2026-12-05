@@ -44,3 +44,29 @@ The default ESP32 partition table must provide OTA app slots; this project sets
 - Never commit `.env` or the generated `include/local_config.h`.
 - Use a long, unique OTA password.
 - OTA is intended for a trusted local network; do not expose its port to the public Internet.
+
+
+## Internet OTA (HTTPS Pull)
+
+The device periodically polls a firmware manifest over outbound HTTPS, so it works behind NAT/CGNAT without port forwarding. Configure these values in the ignored local `.env` file:
+
+- `OTA_MANIFEST_URL`: HTTPS endpoint returning a JSON manifest.
+- `OTA_DEVICE_ID` and `OTA_DEVICE_TOKEN`: unique device identity and bearer token.
+- `OTA_ROOT_CA`: PEM CA certificate, on one line with literal `\\n` separators.
+- `FIRMWARE_VERSION` and `FIRMWARE_HARDWARE`: current firmware identity.
+
+Manifest contract:
+
+```json
+{
+  "version": "1.0.1",
+  "hardware": "esp32-nodemcu32-v1.3",
+  "firmware_url": "https://firmware.example.com/releases/1.0.1/firmware.bin",
+  "size": 812544,
+  "sha256": "64-character-lowercase-hex-sha256"
+}
+```
+
+Both manifest and firmware requests use `Authorization: Bearer <device-token>` and validate TLS against the configured CA. Firmware URLs must use HTTPS. The device checks every 15 minutes, verifies hardware, byte count and SHA-256, and aborts the staged update on verification failure. Only a complete verified image is finalized.
+
+The server must authenticate each device token, authorize the device ID, and serve immutable firmware artifacts. Never use a shared fleet-wide token. Keep tokens and certificates out of Git. This implementation does not yet provide automatic boot-health rollback or signed-manifest verification; add and test those before unattended fleet-wide rollout.
