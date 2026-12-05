@@ -6,6 +6,7 @@
 #include <WebServer.h>
 #include <DHT.h>
 #include <math.h>
+#include <esp_sleep.h>
 
 #include "build_config.h"
 
@@ -50,6 +51,9 @@ SensorData sensorData;
 unsigned long lastSensorRead = 0;
 unsigned long lastWifiRetry = 0;
 bool otaInitialized = false;
+
+// RTC memory survives timer-triggered deep-sleep resets.
+RTC_DATA_ATTR uint32_t deepSleepWakeCount = 0;
 
 // =====================================================
 // HTML DASHBOARD
@@ -511,6 +515,65 @@ void beginOTA()
 }
 
 // =====================================================
+// BATTERY / DEEP SLEEP MODE
+// =====================================================
+
+void runBatteryDeepSleepCycle()
+{
+    // A power-on/reset starts a new RTC wake counter; timer wake preserves it.
+    if (esp_reset_reason() != ESP_RST_DEEPSLEEP)
+    {
+        deepSleepWakeCount = 0;
+    }
+
+    ++deepSleepWakeCount;
+
+    // DHT11 needs a short stabilization period after the ESP32 wakes.
+    delay(250);
+    readSensor();
+
+    Serial.printf(
+        "[POWER] Battery cycle %lu/%u | deep sleep %u seconds\n",
+        static_cast<unsigned long>(deepSleepWakeCount),
+        static_cast<unsigned int>(APP_OTA_CHECK_EVERY_N_WAKES),
+        static_cast<unsigned int>(APP_DEEP_SLEEP_INTERVAL_SEC));
+
+    // No telemetry endpoint exists in this repository yet. Keep Wi-Fi off
+    // except for the optional, infrequent HTTPS OTA manifest check.
+    const bool otaConfigured =
+        APP_OTA_MANIFEST_URL[0] != '\\0' &&
+        APP_OTA_DEVICE_TOKEN[0] != '\\0' &&
+        APP_OTA_ROOT_CA[0] != '\\0';
+
+    if (otaConfigured &&
+        (deepSleepWakeCount % APP_OTA_CHECK_EVERY_N_WAKES) == 0)
+    {
+        Serial.println("[POWER] Scheduled HTTPS OTA check");
+        connectWiFi();
+
+        if (WiFi.status() == WL_CONNECTED)
+        {
+            httpsOtaBegin();
+            httpsOtaLoop();
+        }
+    }
+
+    WiFi.disconnect(true);
+    WiFi.mode(WIFI_OFF);
+
+    Serial.flush();
+
+    // Keep RTC memory powered for the wake counter; shut down unused RTC
+    // peripherals where supported by the ESP32 Arduino core.
+    esp_sleep_enable_timer_wakeup(
+        static_cast<uint64_t>(APP_DEEP_SLEEP_INTERVAL_SEC) * 1000000ULL);
+
+    Serial.println("[POWER] Entering deep sleep");
+    Serial.flush();
+    esp_deep_sleep_start();
+}
+
+// =====================================================
 // SETUP
 // =====================================================
 
@@ -530,6 +593,11 @@ void setup()
     dht.begin();
 
     Serial.println("[DHT11] Initialized");
+
+#if APP_POWER_MODE_DEEP_SLEEP
+    runBatteryDeepSleepCycle();
+    return; // Deep-sleep start does not return.
+#endif
 
     // Connect WiFi
     connectWiFi();
