@@ -216,7 +216,7 @@ def firmware(
     with db() as conn:
         row = conn.execute("""
             SELECT filename, hardware FROM ota_releases
-            WHERE version = %s AND active = TRUE
+            WHERE version = %s
         """, (version.lstrip("v"),)).fetchone()
     if not row or row[1] != hardware:
         raise HTTPException(status_code=404, detail="Firmware not available for this device")
